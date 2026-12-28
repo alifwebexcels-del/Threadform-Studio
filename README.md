@@ -44,6 +44,8 @@ Once PostgreSQL is ready, apply the migrations in order and load the optional sa
 ```powershell
 Get-Content -Raw apps/api/src/db/migrations/001_catalog_and_orders.sql | docker compose -f infra/docker-compose.yml exec -T postgres psql -U apparel -d apparel -v ON_ERROR_STOP=1
 Get-Content -Raw apps/api/src/db/migrations/002_order_quote_snapshot.sql | docker compose -f infra/docker-compose.yml exec -T postgres psql -U apparel -d apparel -v ON_ERROR_STOP=1
+Get-Content -Raw apps/api/src/db/migrations/003_quote_expiration.sql | docker compose -f infra/docker-compose.yml exec -T postgres psql -U apparel -d apparel -v ON_ERROR_STOP=1
+Get-Content -Raw apps/api/src/db/migrations/004_payments_and_notifications.sql | docker compose -f infra/docker-compose.yml exec -T postgres psql -U apparel -d apparel -v ON_ERROR_STOP=1
 Get-Content -Raw apps/api/src/db/seeds/001_sample_sizes_and_fx.sql | docker compose -f infra/docker-compose.yml exec -T postgres psql -U apparel -d apparel -v ON_ERROR_STOP=1
 ```
 
@@ -55,6 +57,16 @@ npm run dev:api
 ```
 
 The API listens on `http://localhost:4000` by default. See [Order API](apps/api/src/modules/orders/README.md) for request examples. The sample seed does not create users or designs, so create those records before submitting orders. The API is currently intended for local development.
+
+Open `http://localhost:3000/orders` to look up an order, record a manual payment, or open WhatsApp.
+Set `API_BASE_URL` in the web process if the API is elsewhere. Set
+`NEXT_PUBLIC_WHATSAPP_NUMBER` to the destination number including country code to open a specific
+WhatsApp contact. Without it, WhatsApp opens its contact picker.
+
+For transactional email, set `RESEND_API_KEY` and `EMAIL_FROM` in the API process environment.
+The sender must be accepted by Resend. Without these values, notifications remain in the database
+outbox until delivery is enabled. The API polls the outbox and retries failed deliveries up to five times.
+Manual payment confirmation records a business audit entry. Admin identity verification remains deferred.
 
 ## Run the export worker
 

@@ -19,6 +19,7 @@ const paths = {
   trash: <><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></>,
   palette: <><path d="M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 1-4 2 2 0 0 1 1-4h2c4 0 3-10-6-10Z"/><path d="M7 10h.1M11 7h.1M16 8h.1"/></>,
   check: <path d="m4 12 5 5L20 6"/>,
+  message: <path d="M21 11.5a9 9 0 0 1-9 9 9.7 9.7 0 0 1-4-.9L3 21l1.4-5a9 9 0 1 1 16.6-4.5Z"/>,
   close: <path d="m6 6 12 12M18 6 6 18"/>,
   folder: <path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10H3V6Z"/>,
   sliders: <><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></>,

@@ -7,6 +7,7 @@
     "build": "tsc -p tsconfig.build.json",
     "worker": "node dist/queue/worker.js",
     "enqueue": "node dist/queue/enqueue.js",
+    "enqueue:order": "node dist/queue/enqueue-order.js",
     "sample": "node dist/jobs/run-sample.js"
   },
   "devDependencies": {

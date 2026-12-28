@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import Link from 'next/link';
 import { Canvas } from './canvas';
 import { BrandMark, Icon, ZoneGlyph, type IconName } from './icons';
 import {
@@ -217,6 +218,7 @@ export function Studio() {
       <nav className="top-nav" aria-label="Workspace navigation">
         <button className="nav-current" onClick={() => setDialog(null)}>Design studio</button>
         <button onClick={() => setDialog('library')}><Icon name="folder" size={16}/> My designs</button>
+        <Link href="/orders">Orders</Link>
       </nav>
       <div className="top-actions">
         <button className="button secondary" onClick={() => openSave('clone')}><Icon name="copy" size={16}/> Save as</button>
