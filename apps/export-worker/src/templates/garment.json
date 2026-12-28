@@ -1,0 +1,8 @@
+{
+  "sku": "SAMPLE-TEE",
+  "name": "Sample T-shirt",
+  "widthMm": 300,
+  "heightMm": 360,
+  "outlinePath": "M 90 15 L 120 5 Q 150 38 180 5 L 210 15 L 290 70 L 255 125 L 225 105 L 225 350 L 75 350 L 75 105 L 45 125 L 10 70 Z",
+  "fill": "#e5e7eb"
+}

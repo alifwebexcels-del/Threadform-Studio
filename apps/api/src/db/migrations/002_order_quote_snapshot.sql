@@ -1,0 +1,3 @@
+BEGIN;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS quote_snapshot jsonb;
+COMMIT;

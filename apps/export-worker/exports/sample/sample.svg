@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300mm" height="360mm" viewBox="0 0 300 360">
+<path d="M 90 15 L 120 5 Q 150 38 180 5 L 210 15 L 290 70 L 255 125 L 225 105 L 225 350 L 75 350 L 75 105 L 45 125 L 10 70 Z" fill="#e5e7eb"/>
+<rect x="115" y="95" width="70" height="35" fill="#164e63"/>
+<ellipse cx="150" cy="110" rx="10" ry="10" fill="#fbbf24"/>
+<text x="118" y="145" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#164e63">TEAM</text>
+</svg>

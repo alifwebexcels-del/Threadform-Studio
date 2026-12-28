@@ -1,0 +1,11 @@
+{
+  "name": "apparel-customizer",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=@apparel/web",
+    "dev:api": "npm run dev --workspace=@apparel/api",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}

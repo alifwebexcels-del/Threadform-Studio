@@ -1,0 +1,29 @@
+{
+  "garmentSku": "SAMPLE-TEE",
+  "outputs": {
+    "pdf": "sample.pdf",
+    "svg": "sample.svg",
+    "ai": {
+      "status": "not_provided"
+    },
+    "cdr": {
+      "status": "not_provided"
+    }
+  },
+  "color": {
+    "mode": "RGB",
+    "pantoneReferences": [
+      "PANTONE 123 C"
+    ],
+    "limitation": "Pantone references are metadata only. No spot colors or CMYK conversion are produced."
+  },
+  "fonts": {
+    "requested": [
+      "Brand Sans"
+    ],
+    "rendered": "Helvetica (PDF standard font; SVG uses a font-family fallback)",
+    "textSubstituted": false,
+    "limitation": "Custom fonts are not embedded or outlined. Non-ASCII characters are replaced with ?."
+  },
+  "nativeTemplateLimitation": "Native templates are copied unchanged. Artwork must be placed into them in the native application."
+}

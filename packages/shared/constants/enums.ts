@@ -1,0 +1,34 @@
+export enum Role {
+  USER = 'USER',
+  ADMIN = 'ADMIN',
+}
+
+export enum AccountStatus {
+  ACTIVE = 'ACTIVE',
+  DEACTIVATED = 'DEACTIVATED',
+}
+
+export enum ColorMode {
+  PANTONE_SOLID_COATED = 'PANTONE_SOLID_COATED',
+  CMYK = 'CMYK',
+  RGB = 'RGB',
+}
+
+export enum OrderStatus {
+  PENDING = 'PENDING',
+  AWAITING_PAYMENT_CONFIRMATION = 'AWAITING_PAYMENT_CONFIRMATION',
+  PROOF_SENT = 'PROOF_SENT',
+  CUTTING = 'CUTTING',
+  PRINTING_STITCHING = 'PRINTING_STITCHING',
+  QUALITY_CHECK = 'QUALITY_CHECK',
+  SHIPPED = 'SHIPPED',
+  COMPLETED = 'COMPLETED',
+  REJECTED = 'REJECTED',
+}
+
+export enum FxCurrency {
+  USD = 'USD',
+  GBP = 'GBP',
+  EUR = 'EUR',
+  PKR = 'PKR',
+}

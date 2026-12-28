@@ -1,0 +1,5 @@
+[
+  { "type": "rect", "x": 115, "y": 95, "width": 70, "height": 35, "color": "#164e63" },
+  { "type": "ellipse", "x": 140, "y": 100, "width": 20, "height": 20, "color": "#fbbf24", "pantoneReference": "PANTONE 123 C" },
+  { "type": "text", "x": 118, "y": 145, "text": "TEAM", "fontSizeMm": 8, "fontFamily": "Brand Sans", "color": "#164e63" }
+]
