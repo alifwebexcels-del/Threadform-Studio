@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { Canvas } from './canvas';
 import { BrandMark, Icon, ZoneGlyph, type IconName } from './icons';
 import {
-  applyMethod, clampLayer, designColors, getZone, initialDesign, methodRules, zones,
-  type Design, type Layer, type PrintMethod, type ZoneId,
+  applyMethod, clampLayer, designColors, getZone, initialDesign, methodRules, resizeLayer, zones,
+  type Design, type Layer, type PrintMethod, type ResizeHandle, type ZoneId,
 } from './model';
 
 type History = { past: Design[]; present: Design; future: Design[] };
@@ -44,6 +44,7 @@ export function Studio() {
   const [ruler, setRuler] = useState(true);
   const [background, setBackground] = useState(true);
   const [zoom, setZoom] = useState(100);
+  const [resetView, setResetView] = useState(0);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [dialogName, setDialogName] = useState('');
   const [dialogColor, setDialogColor] = useState('#426759');
@@ -52,7 +53,7 @@ export function Studio() {
   const [preview, setPreview] = useState<Design | null>(null);
   const previewRef = useRef<Design | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const drag = useRef<{ design: Design; layer: Layer; zone: ZoneId; x: number; y: number; pointer: number } | null>(null);
+  const drag = useRef<{ design: Design; layer: Layer; zone: ZoneId; x: number; y: number; pointer: number; handle?: ResizeHandle } | null>(null);
   const design = preview ?? history.present;
   const zone = getZone(zoneId);
   const selected = design.layers[zoneId].find(layer => layer.id === selectedId) ?? design.layers[zoneId][0];
@@ -148,13 +149,26 @@ export function Studio() {
     svgRef.current?.setPointerCapture(event.pointerId);
   }
 
+  function resizeDown(event: PointerEvent<SVGRectElement>, targetZone: ZoneId, layer: Layer, handle: ResizeHandle) {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    const point = pointOnCanvas(svgRef.current, event.clientX, event.clientY);
+    if (!point) return;
+    setZoneId(targetZone); setSelectedId(layer.id);
+    drag.current = { design: history.present, layer, zone: targetZone, x: point.x, y: point.y,
+      pointer: event.pointerId, handle };
+    svgRef.current?.setPointerCapture(event.pointerId);
+  }
+
   function layerMove(event: PointerEvent<SVGSVGElement>) {
     const current = drag.current;
     if (!current || event.pointerId !== current.pointer) return;
     const point = pointOnCanvas(svgRef.current, event.clientX, event.clientY);
     if (!point) return;
-    const moved = clampLayer({ ...current.layer, x: current.layer.x + point.x - current.x,
-      y: current.layer.y + point.y - current.y }, current.zone);
+    const dx = point.x - current.x, dy = point.y - current.y;
+    const moved = current.handle
+      ? resizeLayer(current.layer, current.zone, current.handle, dx, dy, event.shiftKey, event.altKey)
+      : clampLayer({ ...current.layer, x: current.layer.x + dx, y: current.layer.y + dy }, current.zone);
     const next = { ...current.design, layers: { ...current.design.layers,
       [current.zone]: current.design.layers[current.zone].map(layer => layer.id === moved.id ? moved : layer) } };
     previewRef.current = next;
@@ -289,10 +303,10 @@ export function Studio() {
             </div>
           </div>
           <Canvas design={design} zoneId={zoneId} selectedId={selected?.id ?? null} unit={unit} grid={grid} ruler={ruler}
-            background={background} zoom={zoom} svgRef={svgRef} onLayerDown={layerDown} onMove={layerMove} onUp={layerUp}/>
-          <div className="canvas-footer"><span><i className="safe-key"/> Print-safe area</span>
-            <div className="zoom-control"><IconButton icon="minus" label="Zoom out" disabled={zoom <= 75} onClick={() => setZoom(z => z - 25)}/>
-              <span>{zoom}%</span><IconButton icon="plus" label="Zoom in" disabled={zoom >= 150} onClick={() => setZoom(z => z + 25)}/></div>
+            background={background} zoom={zoom} resetView={resetView} svgRef={svgRef} onLayerDown={layerDown} onResizeDown={resizeDown} onMove={layerMove} onUp={layerUp}/>
+          <div className="canvas-footer"><span title="Drag corners to scale proportionally. Hold Shift for free scaling or Alt to scale from the center. Drag empty space when zoomed to pan."><i className="safe-key"/> Drag handles to scale</span>
+            <div className="zoom-control"><IconButton icon="minus" label="Zoom out" disabled={zoom <= 50} onClick={() => setZoom(z => z - 25)}/>
+              <button className="zoom-reset" title="Reset zoom and position" onClick={() => { setZoom(100); setResetView(v => v + 1); }}>{zoom}%</button><IconButton icon="plus" label="Zoom in" disabled={zoom >= 400} onClick={() => setZoom(z => z + 25)}/></div>
           </div>
         </section>
         <aside className="panel inspector-panel">

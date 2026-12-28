@@ -7,6 +7,7 @@ export const zones = [
 ] as const;
 
 export type ZoneId = typeof zones[number]['id'];
+export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 export type PrintMethod = 'Screen Print' | 'Embroidery' | 'Sublimation';
 export const methodRules: Record<PrintMethod, { maxColors: number; gradients: boolean; description: string }> = {
   'Screen Print': { maxColors: 3, gradients: false, description: 'Up to 3 solid ink colors' },
@@ -62,6 +63,40 @@ export function clampLayer(layer: Layer, zoneId: ZoneId): Layer {
     x: Math.min(zone.width - zone.bleed - width, Math.max(zone.bleed, layer.x)),
     y: Math.min(zone.height - zone.bleed - height, Math.max(zone.bleed, layer.y)),
   };
+}
+
+/** Resize in document units, keeping the opposite handle (or the center) anchored. */
+export function resizeLayer(layer: Layer, zoneId: ZoneId, handle: ResizeHandle, dx: number, dy: number,
+  free: boolean, fromCenter: boolean): Layer {
+  const zone = getZone(zoneId);
+  const sx = handle.includes('w') ? -1 : handle.includes('e') ? 1 : 0;
+  const sy = handle.includes('n') ? -1 : handle.includes('s') ? 1 : 0;
+  const minX = zone.bleed, minY = zone.bleed;
+  const maxX = zone.width - zone.bleed, maxY = zone.height - zone.bleed;
+  const anchorX = fromCenter ? layer.x + layer.width / 2 : sx < 0 ? layer.x + layer.width : layer.x;
+  const anchorY = fromCenter ? layer.y + layer.height / 2 : sy < 0 ? layer.y + layer.height : layer.y;
+  const limitW = !sx ? layer.width : fromCenter ? 2 * Math.min(anchorX - minX, maxX - anchorX) :
+    sx < 0 ? anchorX - minX : maxX - anchorX;
+  const limitH = !sy ? layer.height : fromCenter ? 2 * Math.min(anchorY - minY, maxY - anchorY) :
+    sy < 0 ? anchorY - minY : maxY - anchorY;
+  let width = sx ? layer.width + sx * dx * (fromCenter ? 2 : 1) : layer.width;
+  let height = sy ? layer.height + sy * dy * (fromCenter ? 2 : 1) : layer.height;
+  if (sx && sy && !free) {
+    const ratio = layer.width / layer.height;
+    if (Math.abs(width / layer.width - 1) >= Math.abs(height / layer.height - 1)) height = width / ratio;
+    else width = height * ratio;
+    const maxWidth = Math.min(limitW, limitH * ratio);
+    const minWidth = Math.min(maxWidth, Math.max(2, 2 * ratio));
+    width = Math.min(maxWidth, Math.max(minWidth, width));
+    height = width / ratio;
+  } else {
+    width = Math.min(limitW, Math.max(2, width));
+    height = Math.min(limitH, Math.max(2, height));
+  }
+  return clampLayer({ ...layer, width, height,
+    x: !sx ? layer.x : fromCenter ? anchorX - width / 2 : sx < 0 ? anchorX - width : anchorX,
+    y: !sy ? layer.y : fromCenter ? anchorY - height / 2 : sy < 0 ? anchorY - height : anchorY,
+  }, zoneId);
 }
 
 export function designColors(design: Design): string[] {

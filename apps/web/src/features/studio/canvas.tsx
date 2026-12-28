@@ -1,7 +1,8 @@
 'use client';
 
-import type { PointerEvent, RefObject } from 'react';
-import { getZone, zones, type Design, type Layer, type ZoneId } from './model';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { CanvasRulers, rulerSize, type CanvasMeasure } from './canvas-rulers';
+import { getZone, zones, type Design, type Layer, type ResizeHandle, type ZoneId } from './model';
 
 const shirtPath = 'M 198 48 Q 220 41 232 43 Q 260 73 288 43 Q 300 41 322 48 L 382 66 Q 398 72 409 88 L 480 167 L 428 212 L 382 172 L 382 466 Q 260 482 138 466 L 138 172 L 92 212 L 40 167 L 111 88 Q 122 72 138 66 Z';
 
@@ -14,8 +15,10 @@ type Props = {
   ruler: boolean;
   background: boolean;
   zoom: number;
+  resetView: number;
   svgRef: RefObject<SVGSVGElement | null>;
   onLayerDown: (event: PointerEvent<SVGGElement>, zone: ZoneId, layer: Layer) => void;
+  onResizeDown: (event: PointerEvent<SVGRectElement>, zone: ZoneId, layer: Layer, handle: ResizeHandle) => void;
   onMove: (event: PointerEvent<SVGSVGElement>) => void;
   onUp: (event: PointerEvent<SVGSVGElement>) => void;
 };
@@ -39,11 +42,98 @@ function Artwork({ layer, prefix }: { layer: Layer; prefix: string }) {
   </g>;
 }
 
+function TransformControls({ layer, size, onDown }: {
+  layer: Layer; size: number; onDown: (event: PointerEvent<SVGRectElement>, handle: ResizeHandle) => void;
+}) {
+  const { x, y, width, height } = layer;
+  const handles: [ResizeHandle, number, number][] = [
+    ['n', x + width / 2, y], ['e', x + width, y + height / 2],
+    ['s', x + width / 2, y + height], ['w', x, y + height / 2],
+    ['nw', x, y], ['ne', x + width, y], ['se', x + width, y + height], ['sw', x, y + height],
+  ];
+  return <g data-artwork-interaction="true">
+    <rect x={x} y={y} width={width} height={height} fill="none" stroke="#bdf7de"
+      strokeWidth="1.3" vectorEffect="non-scaling-stroke" pointerEvents="none"/>
+    {handles.map(([handle, cx, cy]) => <g key={handle}>
+      <rect x={cx - size} y={cy - size} width={size * 2} height={size * 2} fill="transparent"
+        style={{ cursor: `${handle}-resize` }} onPointerDown={event => onDown(event, handle)} />
+      <rect x={cx - size / 2} y={cy - size / 2} width={size} height={size}
+        fill="#fff" stroke="#176a58" strokeWidth="1.5" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+    </g>)}
+  </g>;
+}
+
 export function Canvas(props: Props) {
   const { design, zoneId, selectedId, unit, grid, ruler, background, zoom } = props;
   const active = getZone(zoneId);
-  return <div className={`canvas-stage ${grid ? 'with-grid' : ''}`}>
-    <div className="canvas-zoom" style={{ transform: `scale(${zoom / 100})` }}>
+  const viewport = useRef<HTMLDivElement>(null);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [panning, setPanning] = useState(false);
+  const panDrag = useRef<{ pointer: number; x: number; y: number; originX: number; originY: number } | null>(null);
+  const spaceDown = useRef(false);
+  const hovered = useRef(false);
+  const [measure, setMeasure] = useState<CanvasMeasure>({ width: 0, height: 0, originX: 0, originY: 0, scale: 1 });
+
+  useEffect(() => {
+    function keyDown(event: KeyboardEvent) {
+      if (event.code !== 'Space' || (!hovered.current && document.activeElement !== viewport.current)) return;
+      const target = event.target as HTMLElement;
+      if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName)) return;
+      event.preventDefault(); spaceDown.current = true;
+    }
+    function keyUp(event: KeyboardEvent) { if (event.code === 'Space') spaceDown.current = false; }
+    function blur() { spaceDown.current = false; }
+    window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp); window.removeEventListener('blur', blur);
+    };
+  }, []);
+  useEffect(() => { if (zoom <= 100) setPan({ x: 0, y: 0 }); }, [zoom, props.resetView]);
+
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    const svg = props.svgRef.current;
+    if (!element || !svg) return;
+    const update = () => {
+      const rect = element.getBoundingClientRect(), matrix = svg.getScreenCTM();
+      if (!matrix || !rect.width || !rect.height) return;
+      setMeasure({ width: rect.width, height: rect.height, originX: matrix.e - rect.left,
+        originY: matrix.f - rect.top, scale: Math.abs(matrix.a) || 1 });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element); observer.observe(svg);
+    return () => observer.disconnect();
+  }, [props.svgRef, pan, zoom, ruler]);
+
+  function startPan(event: PointerEvent<HTMLDivElement>) {
+    const target = event.target as Element;
+    const overArtwork = !!target.closest('[data-artwork-interaction]');
+    if (event.button !== 1 && !spaceDown.current && !(zoom > 100 && event.button === 0 && !overArtwork)) return;
+    event.preventDefault(); event.stopPropagation();
+    panDrag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, originX: pan.x, originY: pan.y };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setPanning(true);
+  }
+  function movePan(event: PointerEvent<HTMLDivElement>) {
+    const current = panDrag.current;
+    if (!current || current.pointer !== event.pointerId) return;
+    setPan({ x: current.originX + event.clientX - current.x, y: current.originY + event.clientY - current.y });
+  }
+  function endPan(event: PointerEvent<HTMLDivElement>) {
+    if (panDrag.current?.pointer !== event.pointerId) return;
+    panDrag.current = null; setPanning(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+  const handleSize = 8 / measure.scale;
+  return <div className={`canvas-stage ${ruler ? 'has-rulers' : ''}`}>
+    <div ref={viewport} className={`canvas-viewport ${grid ? 'with-grid' : ''} ${panning ? 'is-panning' : ''} ${zoom > 100 ? 'can-pan' : ''}`}
+      style={grid ? { backgroundSize: `${10 * measure.scale}px ${10 * measure.scale}px`,
+        backgroundPosition: `${measure.originX}px ${measure.originY}px` } : undefined}
+      onPointerEnter={() => { hovered.current = true; }} onPointerLeave={() => { hovered.current = false; }}
+      onPointerDownCapture={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan}
+      tabIndex={0} role="region" aria-label="Canvas viewport">
+    <div className="canvas-zoom" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom / 100})` }}>
       <svg ref={props.svgRef} viewBox="0 0 520 510" className="garment-canvas"
         onPointerMove={props.onMove} onPointerUp={props.onUp} onPointerCancel={props.onUp}
         aria-label={`${active.view} garment customization canvas`}>
@@ -64,20 +154,6 @@ export function Canvas(props: Props) {
               <stop offset="0" stopColor={layer.color}/><stop offset="1" stopColor="#ffffff"/>
             </linearGradient>))}
         </defs>
-        {ruler && <g className="svg-ruler" pointerEvents="none">
-          <rect x="15" y="8" width="490" height="19" fill="#f6f6f1" opacity=".96" />
-          <rect x="5" y="27" width="19" height="468" fill="#f6f6f1" opacity=".96" />
-          {Array.from({ length: unit === 'cm' ? 50 : 20 }, (_, i) => {
-            const x = 25 + i * (unit === 'cm' ? 10 : 25.4);
-            return <g key={x}><path d={`M ${x} 27 v -${i % 2 === 0 ? 8 : 4}`} />
-              {i % 2 === 0 && <text x={x + 2} y="16">{i}</text>}</g>;
-          })}
-          {Array.from({ length: unit === 'cm' ? 47 : 19 }, (_, i) => {
-            const y = 32 + i * (unit === 'cm' ? 10 : 25.4);
-            return <g key={y}><path d={`M 24 ${y} h -${i % 2 === 0 ? 8 : 4}`} />
-              {i % 2 === 0 && <text transform={`translate(13 ${y + 2}) rotate(-90)`}>{i}</text>}</g>;
-          })}
-        </g>}
         {background && <g pointerEvents="none">
           <use href="#shirt-shape" fill="#172b22" opacity=".23" transform="translate(0 12)" filter="url(#shirt-shadow)" />
           <use href="#shirt-shape" fill={design.garmentColor} stroke="#172a22" strokeOpacity=".25" strokeWidth="1.5" />
@@ -107,16 +183,18 @@ export function Canvas(props: Props) {
                 {zone.name.toUpperCase()}
               </text>
             </g>}
-            {design.layers[zone.id].map(layer => <g key={layer.id}
+            {design.layers[zone.id].map(layer => <g key={layer.id} data-artwork-interaction="true"
               className="artwork-layer" onPointerDown={event => props.onLayerDown(event, zone.id, layer)}>
               <rect x={layer.x} y={layer.y} width={layer.width} height={layer.height} fill="transparent" />
               <Artwork layer={layer} prefix={`${zone.id}-${layer.id}`} />
-              {zone.id === zoneId && selectedId === layer.id && <rect pointerEvents="none"
-                x={layer.x} y={layer.y} width={layer.width} height={layer.height}
-                fill="none" stroke="#f6f1df" strokeWidth="1" strokeDasharray="3 2" />}
             </g>)}
+            {zone.id === zoneId && design.layers[zone.id].filter(layer => layer.id === selectedId).map(layer =>
+              <TransformControls key={layer.id} layer={layer} size={handleSize}
+                onDown={(event, handle) => props.onResizeDown(event, zone.id, layer, handle)}/>)}
           </g>)}
       </svg>
     </div>
+    </div>
+    {ruler && <CanvasRulers measure={measure} unit={unit}/>}
   </div>;
 }
