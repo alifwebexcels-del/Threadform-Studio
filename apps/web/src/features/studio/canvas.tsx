@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { CanvasRulers, rulerSize, type CanvasMeasure } from './canvas-rulers';
 import { availableZones, getZone, zones, type Design, type Layer, type ResizeHandle, type SnapGuides, type ZoneId } from './model';
+import { buildTextShape, textStyle } from './typography';
 
 const shirtPath = 'M 198 48 Q 220 41 232 43 Q 260 73 288 43 Q 300 41 322 48 L 382 66 Q 398 72 409 88 L 480 167 L 428 212 L 382 172 L 382 466 Q 260 482 138 466 L 138 172 L 92 212 L 40 167 L 111 88 Q 122 72 138 66 Z';
 
@@ -23,18 +24,50 @@ type Props = {
   onResizeDown: (event: PointerEvent<SVGRectElement>, zone: ZoneId, layer: Layer, handle: ResizeHandle) => void;
   onMove: (event: PointerEvent<SVGSVGElement>) => void;
   onUp: (event: PointerEvent<SVGSVGElement>) => void;
+  onTextMeasure: (zone: ZoneId, layer: Layer, shape: { width: number; height: number }) => void;
 };
 
-function Artwork({ layer, prefix }: { layer: Layer; prefix: string }) {
+function TextArtwork({ layer, zone, onMeasure }: {
+  layer: Layer; zone: ZoneId; onMeasure: Props['onTextMeasure'];
+}) {
+  const key = JSON.stringify([layer.text, layer.textStyle]);
+  const [result, setResult] = useState<{ key: string; paths: string[] } | null>(null);
+  useEffect(() => {
+    let active = true;
+    void buildTextShape(layer).then(shape => {
+      if (active) {
+        setResult({ key, paths: shape.paths });
+        onMeasure(zone, layer, shape);
+      }
+    }).catch(() => { if (active) setResult(null); });
+    return () => { active = false; };
+  }, [key, zone, onMeasure]); // Position and color do not affect glyph layout.
+  const { x, y, width, height, color } = layer;
+  if (!result || result.key !== key) return <text x={x} y={y + height * .82} fontSize={height}
+    fontFamily="Arial, sans-serif" fontWeight="700" fill={color}>
+    {layer.text ?? ''}
+  </text>;
+  return <g transform={`translate(${x} ${y}) scale(${height / 100})`} fill={color}
+    stroke={layer.strokeWidth ? layer.strokeColor ?? '#171d1a' : 'none'}
+    strokeWidth={(layer.strokeWidth ?? 0) * 100 / Math.max(height, .001)} strokeLinejoin="round" paintOrder="stroke">
+    {result.paths.map((path, index) => <path key={index} d={path}/>)}
+  </g>;
+}
+
+function Artwork({ layer, prefix, zone, onTextMeasure }: {
+  layer: Layer; prefix: string; zone: ZoneId; onTextMeasure: Props['onTextMeasure'];
+}) {
   const { x, y, width, height, color } = layer;
   if (layer.kind === 'image' && layer.imageSrc) return <image x={x} y={y} width={width} height={height}
     href={layer.imageSrc} preserveAspectRatio="xMidYMid meet"/>;
   if (layer.kind === 'text') {
-    return <text x={x} y={y + height * 0.82} fontSize={height} fontWeight="800"
-      fontFamily="Arial, Helvetica, sans-serif" textLength={width} lengthAdjust="spacingAndGlyphs" fill={color}>
-      {layer.text || 'Text'}
-    </text>;
+    return <TextArtwork layer={layer} zone={zone} onMeasure={onTextMeasure}/>;
   }
+  if (layer.kind === 'outline') return <g transform={`translate(${x} ${y}) scale(${width / (layer.outlineViewWidth ?? 100)} ${height / 100})`} fill={color}
+    stroke={layer.strokeWidth ? layer.strokeColor ?? '#171d1a' : 'none'}
+    strokeWidth={(layer.strokeWidth ?? 0) * 100 / Math.max(height, .001)} strokeLinejoin="round" paintOrder="stroke">
+    {layer.outlinePaths?.map((path, index) => <path key={index} d={path}/>)}
+  </g>;
   if (layer.kind === 'rect') return <rect x={x} y={y} width={width} height={height} rx="1"
     fill={layer.gradient ? `url(#${prefix}-gradient)` : color} />;
   return <g transform={`translate(${x} ${y}) scale(${width / 100} ${height / 55})`}
@@ -190,7 +223,7 @@ export function Canvas(props: Props) {
             {design.layers[zone.id].map(layer => <g key={layer.id} data-artwork-interaction="true"
               className="artwork-layer" onPointerDown={event => props.onLayerDown(event, zone.id, layer)}>
               <rect x={layer.x} y={layer.y} width={layer.width} height={layer.height} fill="transparent" />
-              <Artwork layer={layer} prefix={`${zone.id}-${layer.id}`} />
+              <Artwork layer={layer} prefix={`${zone.id}-${layer.id}`} zone={zone.id} onTextMeasure={props.onTextMeasure}/>
             </g>)}
             {zone.id === zoneId && props.guides.x !== undefined && <line x1={props.guides.x} x2={props.guides.x}
               y1={0} y2={zone.height} stroke="#ffb94f" strokeWidth="1" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}

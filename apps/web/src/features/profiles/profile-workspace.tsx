@@ -166,7 +166,7 @@ export function ProfileWorkspace() {
   return <div className="studio-shell">
     <header className="topbar"><Link href="/" className="brand"><BrandMark/><span>Threadform <b>Studio</b></span></Link>
       <div className="top-divider"/><nav className="top-nav" aria-label="Workspace navigation">
-        <Link href="/">Design studio</Link><Link href="/gallery">Apparel gallery</Link>
+        <Link href="/my-designs">My designs</Link><Link href="/gallery">Apparel gallery</Link>
         <Link className="nav-current" href="/profile">Profile & brand kits</Link><Link href="/orders">Orders</Link></nav></header>
     <main className="profile-workspace"><div className="gallery-heading"><div className="eyebrow"><span className="eyebrow-line"/> Workspace</div>
       <h1>Profile & brand kits</h1><p>Manage contact details, preferred currency and reusable brand assets.</p></div>

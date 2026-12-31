@@ -8,7 +8,7 @@ export default function OrdersPage() {
       <Link href="/" className="brand"><BrandMark/><span>Threadform <b>Studio</b></span></Link>
       <div className="top-divider"/>
       <nav className="top-nav" aria-label="Workspace navigation">
-        <Link href="/">Design studio</Link><Link href="/gallery">Apparel gallery</Link><Link href="/profile">Profile</Link><Link className="nav-current" href="/orders">Orders</Link>
+        <Link href="/my-designs">My designs</Link><Link href="/gallery">Apparel gallery</Link><Link href="/profile">Profile</Link><Link className="nav-current" href="/orders">Orders</Link>
       </nav>
     </header>
     <main className="workspace orders-workspace">
@@ -17,7 +17,7 @@ export default function OrdersPage() {
         <h1>Order lookup</h1><p>View an order and follow up on its production status.</p>
       </div></div>
       <OrderLookup/>
-      <Link href="/" className="button secondary back-studio"><Icon name="undo" size={16}/> Back to studio</Link>
+      <Link href="/gallery" className="button secondary back-studio"><Icon name="undo" size={16}/> Back to gallery</Link>
     </main>
   </div>;
 }

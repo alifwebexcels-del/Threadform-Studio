@@ -171,6 +171,9 @@ select { font-weight: 600; font-size: 13px; }
 .layer-lock[aria-pressed='true'] { color: var(--accent-dark); background: var(--accent-soft); }
 .layer-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 .layer-fields:disabled { opacity: .6; }
+.text-controls { display: grid; gap: 9px; margin-top: 10px; }
+.text-controls input[type='range'] { accent-color: var(--accent); padding: 0; }
+.text-control-error { color: #a32d25; font-size: 12px; }
 .palette-swap, .palette-swap-fields { display: grid; gap: 8px; }
 .palette-swap-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .palette-swap select { min-width: 0; }

@@ -1,6 +1,8 @@
 .gallery-workspace { max-width: 1600px; margin: 0 auto; padding: 34px 36px 55px; }
 .gallery-heading { margin-bottom: 26px; }
 .gallery-heading p { color: var(--muted); font-size: 15px; margin: 5px 0 0; }
+.published-designs { margin-bottom: 30px; }
+.published-designs .gallery-heading { margin-bottom: 14px; }
 .gallery-layout { display: grid; grid-template-columns: 245px minmax(0, 1fr); gap: 22px; align-items: start; }
 .gallery-filters { display: grid; gap: 15px; padding: 19px; }
 .gallery-filter-heading, .gallery-filter-heading h2, .gallery-results-heading, .gallery-results-heading label,

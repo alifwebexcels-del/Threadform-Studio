@@ -6,17 +6,18 @@ import type { GalleryTemplate } from '../gallery/gallery-domain';
 import { BrandKitPicker, type AppliedKit } from '../profiles/brand-kit-picker';
 import { Canvas } from './canvas';
 import { ColorPicker } from './color-picker';
+import { TextControls, TextStrokeControls } from './text-controls';
+import { designStorageKey as storageKey, fromCuratedDesign, readDesignLibrary, type CuratedDesign } from './design-library';
 import { BrandMark, Icon, ZoneGlyph, type IconName } from './icons';
 import {
-  applyMethod, availableZones, clampLayer, constrainDesign, designColors, getZone, initialDesign,
+  applyMethod, availableZones, clampLayer, constrainDesign, designColors, fitTextLayer, getZone, initialDesign,
   getMethodRule, hasPrintRuleViolations, methodOptions, printWarnings, productionZoneSettings, resizeLayer,
   snapMove, snapResizeDelta, swapPalette, zones,
   type Design, type Layer, type PrintMethod, type ResizeHandle, type SnapGuides, type ZoneId,
 } from './model';
 
 type History = { past: Design[]; present: Design; future: Design[] };
-type Dialog = 'save' | 'clone' | 'library' | 'brand' | 'logo' | null;
-const storageKey = 'apparel-studio-designs-v1';
+type Dialog = 'save' | 'clone' | 'brand' | 'logo' | null;
 const garmentColors = [
   { name: 'Forest', value: '#426759' }, { name: 'Ink', value: '#303d50' },
   { name: 'Sand', value: '#c4a987' }, { name: 'Clay', value: '#a76752' },
@@ -101,6 +102,8 @@ export function Studio() {
   const [dialogColor, setDialogColor] = useState('#426759');
   const [saved, setSaved] = useState<Design[]>([]);
   const [notice, setNotice] = useState('');
+  const [opening, setOpening] = useState(true);
+  const [openError, setOpenError] = useState('');
   const [preview, setPreview] = useState<Design | null>(null);
   const previewRef = useRef<Design | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -113,17 +116,57 @@ export function Studio() {
   const isSaved = saved.some(item => JSON.stringify(item) === JSON.stringify(history.present));
   const scale = unit === 'cm' ? 10 : 25.4;
 
+  const measureText = useCallback((targetZone: ZoneId, measured: Layer, shape: { width: number; height: number }) => {
+    if (!shape.width || !shape.height) return;
+    setHistory(old => {
+      const layer = old.present.layers[targetZone].find(item => item.id === measured.id);
+      if (!layer || layer.kind !== 'text' || layer.text !== measured.text ||
+        JSON.stringify(layer.textStyle) !== JSON.stringify(measured.textStyle)) return old;
+      const fitted = fitTextLayer(layer, targetZone, old.present, shape);
+      if (Math.abs(fitted.width - layer.width) < .001 && Math.abs(fitted.height - layer.height) < .001 &&
+        Math.abs(fitted.x - layer.x) < .001 && Math.abs(fitted.y - layer.y) < .001) return old;
+      return { ...old, present: { ...old.present, layers: { ...old.present.layers,
+        [targetZone]: old.present.layers[targetZone].map(item => item.id === layer.id ? fitted : item) } } };
+    });
+  }, []);
+
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('template');
-    if (!id) return;
+    const params = new URLSearchParams(window.location.search);
+    const templateId = params.get('template');
+    const designId = params.get('design');
+    const mine = params.get('mine');
     const abort = new AbortController();
-    fetch('/api/gallery', { cache: 'no-store', signal: abort.signal })
-      .then(async response => {
-        if (!response.ok) throw new Error('Unable to load the selected template.');
-        const items = await response.json() as GalleryTemplate[];
-        const item = items.find(t => t.id === id);
-        if (!item) throw new Error('This template is unavailable.');
-        const production = await fetch(`/api/template-production/${encodeURIComponent(item.id)}`, {
+    async function open() {
+        if (mine) {
+          const saved = readDesignLibrary().find(item => item.id === mine);
+          if (!saved) throw new Error('This saved design was not found in this browser.');
+          if (abort.signal.aborted) return;
+          const next = constrainDesign(saved);
+          const first = availableZones(next)[0]?.id ?? 'front';
+          setHistory({ past: [], present: next, future: [] });
+          setZoneId(first);
+          setSelectedId(next.layers[first][0]?.id ?? null);
+          return;
+        }
+        let base: Design;
+        if (designId) {
+          const response = await fetch('/api/studio-designs', { cache: 'no-store', signal: abort.signal });
+          if (!response.ok) throw new Error('Unable to load published designs.');
+          const items = await response.json() as CuratedDesign[];
+          const item = items.find(t => t.id === designId);
+          if (!item) throw new Error('This published design is unavailable.');
+          base = fromCuratedDesign(item);
+        } else {
+          const response = await fetch('/api/gallery', { cache: 'no-store', signal: abort.signal });
+          if (!response.ok) throw new Error('Unable to load the selected template.');
+          const items = await response.json() as GalleryTemplate[];
+          const item = items.find(t => t.id === templateId);
+          if (!item) throw new Error('This template is unavailable.');
+          base = { ...initialDesign(), templateId: item.id, templateName: item.name, templateSku: item.sku,
+            name: `${item.name} design`, layers: { front: [], back: [], left: [], right: [], neck: [] } };
+        }
+        if (!base.templateId) throw new Error('This design has no garment template.');
+        const production = await fetch(`/api/template-production/${encodeURIComponent(base.templateId)}`, {
           cache: 'no-store', signal: abort.signal,
         });
         if (!production.ok) throw new Error('Unable to load template placement limits.');
@@ -135,13 +178,20 @@ export function Studio() {
         const available = availableZones({ zoneSettings: settings });
         if (!available.length) throw new Error('This template has no supported placement zones.');
         if (!available.some(zone => zone.id === 'front')) setZoneId(available[0].id);
-        if (!abort.signal.aborted) setHistory(old => ({ ...old, present: constrainDesign({ ...old.present,
+        if (!abort.signal.aborted) {
+          const next = constrainDesign({ ...base,
           zoneSettings: settings, methodSettings: productionData.methods,
-          method: productionData.methods.some(method => method.code === old.present.method)
-            ? old.present.method : productionData.methods[0]?.code ?? old.present.method,
-          templateId: item.id, templateName: item.name, templateSku: item.sku,
-          name: `${item.name} design` }) }));
-      }).catch(e => { if (!abort.signal.aborted) setNotice(e instanceof Error ? e.message : 'Unable to load the selected template.'); });
+          method: productionData.methods.some(method => method.code === base.method)
+            ? base.method : productionData.methods[0]?.code ?? base.method });
+          setHistory({ past: [], present: next, future: [] });
+          const first = available.some(zone => zone.id === 'front') ? 'front' : available[0].id;
+          setZoneId(first);
+          setSelectedId(next.layers[first][0]?.id ?? null);
+        }
+    }
+    void open().catch(e => {
+      if (!abort.signal.aborted) setOpenError(e instanceof Error ? e.message : 'Unable to open the design.');
+    }).finally(() => { if (!abort.signal.aborted) setOpening(false); });
     return () => abort.abort();
   }, []);
 
@@ -194,7 +244,7 @@ export function Studio() {
       if (layer.id !== id || layer.locked) return layer;
       const adjusted = { ...layer, ...changes };
       if (changes.color && !changes.colorSpec) adjusted.colorSpec = undefined;
-      if (layer.kind === 'image' && layer.aspectRatio) {
+      if ((layer.kind === 'image' || layer.kind === 'outline') && layer.aspectRatio) {
         if (changes.width !== undefined) adjusted.height = changes.width / layer.aspectRatio;
         if (changes.height !== undefined) adjusted.width = changes.height * layer.aspectRatio;
       }
@@ -222,8 +272,9 @@ export function Studio() {
     const id = crypto.randomUUID();
     const layer = clampLayer({
       id, kind, name: kind === 'text' ? 'Text layer' : kind === 'rect' ? 'Rectangle' : 'Emblem',
-      text: kind === 'text' ? 'Your text' : undefined,
-      x: zone.width * .2, y: zone.height * .3, width: Math.min(65, zone.width * .6),
+      text: kind === 'text' ? '' : undefined,
+      textStyle: kind === 'text' ? { fontSize: 18 } : undefined,
+      x: zone.width * .2, y: zone.height * .3, width: kind === 'text' ? 12 : Math.min(65, zone.width * .6),
       height: kind === 'text' ? Math.min(14, zone.height * .35) : Math.min(35, zone.height * .55),
       color: designColors(history.present)[0] ?? '#f5ead5', gradient: false,
     }, zoneId, history.present);
@@ -367,21 +418,12 @@ export function Studio() {
     } catch { setNotice('Unable to save. Browser storage may be full or unavailable.'); }
   }
 
-  function loadDesign(item: Design) {
-    const next = constrainDesign(item);
-    const first = availableZones(next)[0]?.id ?? 'front';
-    setHistory({ past: [], present: next, future: [] });
-    setZoneId(first);
-    setSelectedId(next.layers[first][0]?.id ?? null);
-    setDialog(null);
-    setNotice(`Opened ${item.name}.`);
-  }
-
   function changeMethod(method: PrintMethod) {
     const next = applyMethod(history.present, method);
     if (zones.some(zone => history.present.layers[zone.id].some((layer, index) =>
       layer.locked && (layer.color !== next.layers[zone.id][index].color ||
-        layer.gradient !== next.layers[zone.id][index].gradient)))) {
+        layer.gradient !== next.layers[zone.id][index].gradient ||
+        layer.strokeColor !== next.layers[zone.id][index].strokeColor)))) {
       setNotice('Unlock affected layers before changing their print settings.');
       return;
     }
@@ -392,14 +434,20 @@ export function Studio() {
     commit(next);
   }
 
+  if (opening) return <main className="gallery-workspace" role="status">Opening design…</main>;
+  if (openError) return <main className="gallery-workspace">
+    <section className="panel gallery-empty" role="alert"><h1>Unable to open design</h1><p>{openError}</p>
+      <div className="inline-actions"><Link className="button primary" href="/gallery">Apparel gallery</Link>
+        <Link className="button secondary" href="/my-designs">My designs</Link></div>
+    </section>
+  </main>;
   return <div className="studio-shell">
     <header className="topbar">
       <div className="brand"><BrandMark /><span>Threadform <b>Studio</b></span></div>
       <div className="top-divider" />
       <nav className="top-nav" aria-label="Workspace navigation">
-        <button className="nav-current" onClick={() => setDialog(null)}>Design studio</button>
-        <Link href="/gallery">Apparel gallery</Link>
-        <button onClick={() => setDialog('library')}><Icon name="folder" size={16}/> My designs</button>
+        <Link className="nav-current" href="/gallery">Apparel gallery</Link>
+        <Link href="/my-designs"><Icon name="folder" size={16}/> My designs</Link>
         <Link href="/profile">Profile</Link>
         <Link href="/orders">Orders</Link>
         <a href={process.env.NEXT_PUBLIC_ADMIN_URL ?? 'http://localhost:3001'}>Admin</a>
@@ -480,6 +528,7 @@ export function Studio() {
             </div>
           </div>
           <Canvas design={design} zoneId={zoneId} selectedId={selected?.id ?? null} unit={unit} grid={grid} ruler={ruler}
+            onTextMeasure={measureText}
             showSizes={showSizes} guides={guides}
             background={background} zoom={zoom} resetView={resetView} svgRef={svgRef} onLayerDown={layerDown} onResizeDown={resizeDown} onMove={layerMove} onUp={layerUp}/>
           <div className="canvas-footer"><span title="Drag corners to scale proportionally. Hold Shift for free scaling or Alt to scale from the center. Drag empty space when zoomed to pan."><i className="safe-key"/> Drag handles to scale</span>
@@ -542,9 +591,13 @@ export function Studio() {
             {selected.locked && <p className="color-caption">Layer locked. Unlock it in the layer list to edit.</p>}
             <fieldset disabled={!!selected.locked} className="layer-fields">
             {selected.kind === 'text' && <label className="field-label">Text
-              <input value={selected.text ?? ''} onChange={e => updateLayer(selected.id, { text: e.target.value, name: e.target.value || 'Text layer' })}/></label>}
+              <input key={selected.id} autoFocus placeholder="Enter text" value={selected.text ?? ''} onChange={e => updateLayer(selected.id, { text: e.target.value, name: e.target.value || 'Text layer' })}/></label>}
+            {selected.kind === 'text' && <TextControls key={selected.id} layer={selected}
+              update={changes => updateLayer(selected.id, changes)} />}
+            {(selected.kind === 'text' || selected.kind === 'outline') &&
+              <TextStrokeControls layer={selected} update={changes => updateLayer(selected.id, changes)} />}
             <div className="field-grid">
-              {(['x', 'y', 'width', 'height'] as const).map(key => <label key={key} className="field-label">
+              {(selected.kind === 'text' ? ['x', 'y'] as const : ['x', 'y', 'width', 'height'] as const).map(key => <label key={key} className="field-label">
                 {{ x: 'X position', y: 'Y position', width: 'Width', height: 'Height' }[key]}
                 <span className="number-field"><input type="number" min="0" step="0.1"
                   value={Number((selected[key] / scale).toFixed(2))}
@@ -566,15 +619,10 @@ export function Studio() {
     </main>
     {notice && <div className="toast" role="status">{notice}</div>}
     {dialog && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setDialog(null); }}>
-      <section className="modal" role="dialog" aria-modal="true" aria-label={dialog === 'library' ? 'My designs' : dialog === 'brand' ? 'Apply brand kit' : 'Save design'}>
-        <div className="modal-heading"><h2>{dialog === 'library' ? 'My designs' : dialog === 'brand' ? 'Apply brand kit' : dialog === 'clone' ? 'Save as a variant' : 'Save design'}</h2>
+      <section className="modal" role="dialog" aria-modal="true" aria-label={dialog === 'brand' || dialog === 'logo' ? 'Apply brand kit' : 'Save design'}>
+        <div className="modal-heading"><h2>{dialog === 'brand' || dialog === 'logo' ? 'Apply brand kit' : dialog === 'clone' ? 'Save as a variant' : 'Save design'}</h2>
           <IconButton icon="close" label="Close dialog" onClick={() => setDialog(null)}/></div>
-        {dialog === 'library' ? <div className="library-list">
-          {!saved.length && <p>No saved designs yet. Use Save design to add one.</p>}
-          {saved.map(item => <button key={item.id} className="library-item" onClick={() => loadDesign(item)}>
-            <span className="library-color" style={{ backgroundColor: item.garmentColor }}/><span><strong>{item.name}</strong><small>{item.method}</small></span>
-            <Icon name="chevron" size={16}/></button>)}
-        </div> : dialog === 'brand' || dialog === 'logo' ? <BrandKitPicker
+        {dialog === 'brand' || dialog === 'logo' ? <BrandKitPicker
           apply={kit => { void applyBrandKit(kit, dialog === 'logo' ? zoneId : undefined); }}/> : <form onSubmit={persist}>
           <label className="field-label">Design name<input autoFocus required maxLength={80} value={dialogName} onChange={e => setDialogName(e.target.value)}/></label>
           <label className="field-label spaced">Colorway

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { BrandMark, Icon } from '../studio/icons';
+import { PublishedDesigns } from './published-designs';
 import { emptyFilters as empty, filterGallery, invalidGsmRange, type GalleryFilters as Filters, type GalleryTemplate } from './gallery-domain';
 
 const label = (s: string) => s.toLowerCase().replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
@@ -57,12 +58,14 @@ export function Gallery() {
   return <div className="studio-shell gallery-shell">
     <header className="topbar">
       <Link href="/" className="brand"><BrandMark/><span>Threadform <b>Studio</b></span></Link><div className="top-divider"/>
-      <nav className="top-nav" aria-label="Workspace navigation"><Link href="/">Design studio</Link>
-        <Link className="nav-current" href="/gallery">Apparel gallery</Link><Link href="/profile">Profile</Link><Link href="/orders">Orders</Link></nav>
+      <nav className="top-nav" aria-label="Workspace navigation">
+        <Link className="nav-current" href="/gallery">Apparel gallery</Link><Link href="/my-designs">My designs</Link>
+        <Link href="/profile">Profile</Link><Link href="/orders">Orders</Link></nav>
     </header>
     <main className="gallery-workspace">
       <div className="gallery-heading"><div className="eyebrow"><span className="eyebrow-line"/> Apparel catalog</div>
         <h1>Find your garment</h1><p>Explore apparel templates and compare their specifications.</p></div>
+      <PublishedDesigns/>
       <div className="gallery-layout">
         <aside className="gallery-filters panel">
           <div className="gallery-filter-heading"><h2><Icon name="sliders" size={18}/> Filters</h2>
@@ -103,7 +106,7 @@ export function Gallery() {
                   <span>Lead time <b>{t.leadTimeDays == null ? 'Not specified' : `${t.leadTimeDays} days`}</b></span></div>
                 <div className="gallery-methods">{t.methods.length ? t.methods.map(m => <span key={m.code}>{m.name}</span>) : <span>No methods specified</span>}</div>
                 <div className="gallery-card-footer"><strong>From {money(t.price)}</strong>
-                  <Link href={`/?template=${encodeURIComponent(t.id)}`} className="button primary">Customize <Icon name="chevron" size={15}/></Link></div>
+                  <Link href={`/studio?template=${encodeURIComponent(t.id)}`} className="button primary">Customize <Icon name="chevron" size={15}/></Link></div>
               </div></article>)}</div>}
         </section>
       </div>

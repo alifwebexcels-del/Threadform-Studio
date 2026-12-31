@@ -1,4 +1,5 @@
 import type { ColorSpec } from './color-model';
+import type { TextStyle } from './typography';
 
 export const zones = [
   { id: 'front', name: 'Front Chest', view: 'Front', x: 190, y: 145, width: 140, height: 110, bleed: 3 },
@@ -64,7 +65,7 @@ export function getMethodRule(design: Pick<Design, 'method' | 'methodSettings'>,
 export type Layer = {
   id: string;
   name: string;
-  kind: 'text' | 'rect' | 'emblem' | 'image';
+  kind: 'text' | 'outline' | 'rect' | 'emblem' | 'image';
   imageSrc?: string;
   aspectRatio?: number;
   artworkFormat?: 'raster' | 'vector' | 'unknown';
@@ -79,6 +80,11 @@ export type Layer = {
   locked?: boolean;
   gradient: boolean;
   text?: string;
+  textStyle?: Partial<TextStyle>;
+  outlinePaths?: string[];
+  outlineViewWidth?: number;
+  strokeColor?: string;
+  strokeWidth?: number;
 };
 
 export type Design = {
@@ -126,7 +132,7 @@ export function clampLayer(layer: Layer, zoneId: ZoneId, settings?: Pick<Design,
   const maxHeight = Math.max(.001, Math.min(zone.height - 2 * zone.bleed, logo ? zone.maxLogoHeight : Infinity));
   let width = Math.min(maxWidth, Math.max(Math.min(2, maxWidth), layer.width));
   let height = Math.min(maxHeight, Math.max(Math.min(2, maxHeight), layer.height));
-  if (layer.kind === 'image' && layer.aspectRatio && layer.aspectRatio > 0) {
+  if (['image', 'text', 'outline'].includes(layer.kind) && layer.aspectRatio && layer.aspectRatio > 0) {
     const ratio = layer.aspectRatio;
     const requestedWidth = Math.max(layer.width, layer.height * ratio);
     width = Math.min(maxWidth, maxHeight * ratio, Math.max(Math.min(2, maxWidth, maxHeight * ratio), requestedWidth));
@@ -138,6 +144,17 @@ export function clampLayer(layer: Layer, zoneId: ZoneId, settings?: Pick<Design,
   };
 }
 
+export function fitTextLayer(layer: Layer, zoneId: ZoneId, design: Design, shape: { width: number; height: number }): Layer {
+  if (!shape.width || !shape.height) return layer;
+  const zone = getZone(zoneId, design);
+  const scale = Math.min(1, (zone.width - 2 * zone.bleed) / shape.width,
+    (zone.height - 2 * zone.bleed) / shape.height);
+  return clampLayer({ ...layer, width: shape.width * scale, height: shape.height * scale,
+    aspectRatio: shape.width / shape.height,
+    textStyle: { ...layer.textStyle, fontSize: (layer.textStyle?.fontSize ?? 18) * scale },
+  }, zoneId, design);
+}
+
 /** Resize in document units, keeping the opposite handle (or the center) anchored. */
 export function resizeLayer(layer: Layer, zoneId: ZoneId, handle: ResizeHandle, dx: number, dy: number,
   free: boolean, fromCenter: boolean, settings?: Pick<Design, 'zoneSettings'>): Layer {
@@ -146,13 +163,15 @@ export function resizeLayer(layer: Layer, zoneId: ZoneId, handle: ResizeHandle, 
   const sy = handle.includes('n') ? -1 : handle.includes('s') ? 1 : 0;
   const minX = zone.bleed, minY = zone.bleed;
   const maxX = zone.width - zone.bleed, maxY = zone.height - zone.bleed;
-  if (layer.kind === 'image') {
+  if (layer.kind === 'image' || layer.kind === 'text' || layer.kind === 'outline') {
     const ratio = layer.aspectRatio || layer.width / layer.height;
     const ax = fromCenter || !sx ? layer.x + layer.width / 2 : sx < 0 ? layer.x + layer.width : layer.x;
     const ay = fromCenter || !sy ? layer.y + layer.height / 2 : sy < 0 ? layer.y + layer.height : layer.y;
     const roomX = fromCenter || !sx ? 2 * Math.min(ax - minX, maxX - ax) : sx < 0 ? ax - minX : maxX - ax;
     const roomY = fromCenter || !sy ? 2 * Math.min(ay - minY, maxY - ay) : sy < 0 ? ay - minY : maxY - ay;
-    const limit = Math.max(.001, Math.min(roomX, roomY * ratio, zone.maxLogoWidth, zone.maxLogoHeight * ratio));
+    const limit = Math.max(.001, Math.min(roomX, roomY * ratio,
+      layer.kind === 'image' ? zone.maxLogoWidth : Infinity,
+      layer.kind === 'image' ? zone.maxLogoHeight * ratio : Infinity));
     const proposedW = layer.width + sx * dx * (fromCenter ? 2 : 1);
     const proposedH = layer.height + sy * dy * (fromCenter ? 2 : 1);
     const desired = !sx ? proposedH * ratio : !sy ? proposedW :
@@ -160,6 +179,8 @@ export function resizeLayer(layer: Layer, zoneId: ZoneId, handle: ResizeHandle, 
     const width = Math.min(limit, Math.max(Math.min(2, limit), desired));
     const height = width / ratio;
     return clampLayer({ ...layer, aspectRatio: ratio, width, height,
+      ...(layer.kind === 'text' ? { textStyle: { ...layer.textStyle,
+        fontSize: (layer.textStyle?.fontSize ?? 18) * height / layer.height } } : {}),
       x: fromCenter || !sx ? ax - width / 2 : sx < 0 ? ax - width : ax,
       y: fromCenter || !sy ? ay - height / 2 : sy < 0 ? ay - height : ay,
     }, zoneId, settings);
@@ -192,7 +213,9 @@ export function resizeLayer(layer: Layer, zoneId: ZoneId, handle: ResizeHandle, 
 
 export function designColors(design: Design): string[] {
   return [...new Set(availableZones(design).flatMap(zone => design.layers[zone.id]
-    .filter(layer => layer.kind !== 'image').map(layer => layer.color.toLowerCase())))];
+    .filter(layer => layer.kind !== 'image').flatMap(layer => [
+      layer.color.toLowerCase(), ...(layer.strokeWidth ? [(layer.strokeColor ?? '#171d1a').toLowerCase()] : []),
+    ])))];
 }
 
 export type SnapGuides = { x?: number; y?: number };
@@ -277,9 +300,12 @@ export function swapPalette(design: Design, first: string, second: string): Desi
   }
   const layers = Object.fromEntries(zones.map(zone => [zone.id, design.layers[zone.id].map(layer => {
     const color = layer.color.toLowerCase();
-    if (layer.locked || layer.kind === 'image' || (color !== a && color !== b)) return layer;
-    const replacement = color === a ? b : a;
-    return { ...layer, color: replacement, colorSpec: specs.get(replacement) };
+    if (layer.locked || layer.kind === 'image') return layer;
+    const replace = (value: string) => value.toLowerCase() === a ? b : value.toLowerCase() === b ? a : value;
+    const replacement = replace(color);
+    return { ...layer, color: replacement,
+      colorSpec: replacement === color ? layer.colorSpec : specs.get(replacement),
+      ...(layer.strokeWidth ? { strokeColor: replace(layer.strokeColor ?? '#171d1a') } : {}) };
   })])) as Design['layers'];
   return { ...design, layers };
 }
@@ -292,6 +318,8 @@ export function applyMethod(design: Design, method: PrintMethod): Design {
     color: layer.kind === 'image' ? layer.color :
       colors.includes(layer.color.toLowerCase()) ? layer.color.toLowerCase() : colors[0] ?? '#ffffff',
     colorSpec: layer.kind === 'image' || colors.includes(layer.color.toLowerCase()) ? layer.colorSpec : undefined,
+    strokeColor: layer.strokeWidth && !colors.includes((layer.strokeColor ?? '#171d1a').toLowerCase())
+      ? colors[0] ?? '#ffffff' : layer.strokeColor,
     gradient: rule.gradients && layer.gradient,
   }))])) as Design['layers'];
   return { ...design, method, layers };

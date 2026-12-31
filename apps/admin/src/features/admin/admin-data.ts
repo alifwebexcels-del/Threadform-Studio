@@ -17,6 +17,7 @@ export type AdminSection =
   | 'orders'
   | 'production'
   | 'catalog'
+  | 'designs'
   | 'users'
   | 'pricing'
   | 'exports'
@@ -32,6 +33,7 @@ export const sections: {
   { id: 'orders', label: 'Orders', icon: 'orders', group: 'Workspace' },
   { id: 'production', label: 'Production', icon: 'production', group: 'Workspace' },
   { id: 'catalog', label: 'Apparel catalog', icon: 'catalog', group: 'Commercial' },
+  { id: 'designs', label: 'Studio designs', icon: 'catalog', group: 'Commercial' },
   { id: 'pricing', label: 'Pricing & FX', icon: 'pricing', group: 'Commercial' },
   { id: 'exports', label: 'Exports', icon: 'exports', group: 'Operations' },
   { id: 'customers', label: 'Customers', icon: 'customers', group: 'Operations' },

@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { AdminIcon, type AdminIconName } from './admin-icons';
 import { ApparelCatalog as Catalog } from './apparel-catalog';
 import { UserDirectory } from './user-directory';
+import { StudioDesigns } from './studio-designs';
 import { StatusBadge, useAdmin } from './admin-workspace';
 import { Heading, LinkButton } from './admin-ui';
 import { exportOrders } from './admin-export';
@@ -347,6 +348,7 @@ export function AdminView({ section }: { section: AdminSection }) {
     orders: <Orders />,
     production: <Production />,
     catalog: <Catalog />,
+    designs: <StudioDesigns />,
     users: <UserDirectory />,
     pricing: <Pricing />,
     exports: <Exports />,
@@ -358,7 +360,7 @@ export function AdminView({ section }: { section: AdminSection }) {
       {views[section]}
       <div className="preview-footnote">
         <AdminIcon name="file" size={15} />{' '}
-        {section === 'catalog' || section === 'users'
+        {section === 'catalog' || section === 'users' || section === 'designs'
           ? 'Changes are saved to the API database.'
           : 'Preview data is stored in this browser. Changes do not affect production records.'}
         <span className="sr-only">{sections.find((item) => item.id === section)?.label}</span>
