@@ -8,7 +8,7 @@ export default function OrdersPage() {
       <Link href="/" className="brand"><BrandMark/><span>Threadform <b>Studio</b></span></Link>
       <div className="top-divider"/>
       <nav className="top-nav" aria-label="Workspace navigation">
-        <Link href="/">Design studio</Link><Link className="nav-current" href="/orders">Orders</Link>
+        <Link href="/">Design studio</Link><Link href="/gallery">Apparel gallery</Link><Link href="/profile">Profile</Link><Link className="nav-current" href="/orders">Orders</Link>
       </nav>
     </header>
     <main className="workspace orders-workspace">

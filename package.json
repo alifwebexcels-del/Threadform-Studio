@@ -5,6 +5,7 @@
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev:web": "npm run dev --workspace=@apparel/web",
+    "dev:admin": "npm run dev --workspace=@apparel/admin",
     "dev:api": "npm run dev --workspace=@apparel/api",
     "typecheck": "npm run typecheck --workspaces --if-present"
   }

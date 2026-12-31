@@ -67,8 +67,11 @@ export class OrderService implements OnModuleDestroy {
       [design.template_id]);
     const fx = await client.query<{ units_per_usd: string }>(
       'SELECT units_per_usd FROM fx_rates WHERE currency = $1', [input.currency]);
-    const zones = await client.query<{ code: string; name: string; max_width_mm: string; max_height_mm: string; geometry: unknown }>(
-      'SELECT code, name, max_width_mm, max_height_mm, geometry FROM placement_zones WHERE template_id = $1 ORDER BY code',
+    const zones = await client.query<{ code: string; name: string; max_width_mm: string; max_height_mm: string; bleed_mm: string; geometry: unknown }>(
+      'SELECT code, name, max_width_mm, max_height_mm, bleed_mm, geometry FROM placement_zones WHERE template_id = $1 ORDER BY code',
+      [design.template_id]);
+    const methods = await client.query(
+      'SELECT code, name, max_colors, gradients FROM template_print_methods WHERE template_id = $1 ORDER BY code',
       [design.template_id]);
     if (!fx.rows[0]) throw new OrderError('No current FX rate for this currency.');
     const quote = calculateQuote(input, {
@@ -81,6 +84,7 @@ export class OrderService implements OnModuleDestroy {
         vectorState: design.vector_state, colorMode: design.color_mode },
       template: { sku: design.sku, name: design.template_name, fabricGsm: design.fabric_gsm },
       zones: zones.rows,
+      printMethods: methods.rows,
       quote,
     };
   }

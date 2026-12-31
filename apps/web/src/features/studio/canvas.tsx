@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { CanvasRulers, rulerSize, type CanvasMeasure } from './canvas-rulers';
-import { getZone, zones, type Design, type Layer, type ResizeHandle, type ZoneId } from './model';
+import { availableZones, getZone, zones, type Design, type Layer, type ResizeHandle, type SnapGuides, type ZoneId } from './model';
 
 const shirtPath = 'M 198 48 Q 220 41 232 43 Q 260 73 288 43 Q 300 41 322 48 L 382 66 Q 398 72 409 88 L 480 167 L 428 212 L 382 172 L 382 466 Q 260 482 138 466 L 138 172 L 92 212 L 40 167 L 111 88 Q 122 72 138 66 Z';
 
@@ -14,6 +14,8 @@ type Props = {
   grid: boolean;
   ruler: boolean;
   background: boolean;
+  showSizes: boolean;
+  guides: SnapGuides;
   zoom: number;
   resetView: number;
   svgRef: RefObject<SVGSVGElement | null>;
@@ -25,6 +27,8 @@ type Props = {
 
 function Artwork({ layer, prefix }: { layer: Layer; prefix: string }) {
   const { x, y, width, height, color } = layer;
+  if (layer.kind === 'image' && layer.imageSrc) return <image x={x} y={y} width={width} height={height}
+    href={layer.imageSrc} preserveAspectRatio="xMidYMid meet"/>;
   if (layer.kind === 'text') {
     return <text x={x} y={y + height * 0.82} fontSize={height} fontWeight="800"
       fontFamily="Arial, Helvetica, sans-serif" textLength={width} lengthAdjust="spacingAndGlyphs" fill={color}>
@@ -65,7 +69,7 @@ function TransformControls({ layer, size, onDown }: {
 
 export function Canvas(props: Props) {
   const { design, zoneId, selectedId, unit, grid, ruler, background, zoom } = props;
-  const active = getZone(zoneId);
+  const active = getZone(zoneId, design);
   const viewport = useRef<HTMLDivElement>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [panning, setPanning] = useState(false);
@@ -170,7 +174,7 @@ export function Canvas(props: Props) {
               fill="none" stroke="#c4d3c7" strokeOpacity=".32" strokeWidth="2" />
           </g>
         </g>}
-        {zones.filter(zone => zone.view === active.view).map(zone =>
+        {availableZones(design).map(zone => getZone(zone.id, design)).filter(zone => zone.view === active.view).map(zone =>
           <g key={zone.id} transform={`translate(${zone.x} ${zone.y})`}>
             {zone.id === zoneId && <g pointerEvents="none">
               <rect width={zone.width} height={zone.height} rx="2" fill="#b3ebce" fillOpacity=".07"
@@ -188,7 +192,19 @@ export function Canvas(props: Props) {
               <rect x={layer.x} y={layer.y} width={layer.width} height={layer.height} fill="transparent" />
               <Artwork layer={layer} prefix={`${zone.id}-${layer.id}`} />
             </g>)}
-            {zone.id === zoneId && design.layers[zone.id].filter(layer => layer.id === selectedId).map(layer =>
+            {zone.id === zoneId && props.guides.x !== undefined && <line x1={props.guides.x} x2={props.guides.x}
+              y1={0} y2={zone.height} stroke="#ffb94f" strokeWidth="1" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
+            {zone.id === zoneId && props.guides.y !== undefined && <line y1={props.guides.y} y2={props.guides.y}
+              x1={0} x2={zone.width} stroke="#ffb94f" strokeWidth="1" vectorEffect="non-scaling-stroke" pointerEvents="none"/>}
+            {zone.id === zoneId && props.showSizes && design.layers[zone.id].filter(layer => layer.id === selectedId).map(layer =>
+              <g key={`size-${layer.id}`} pointerEvents="none">
+                <text x={layer.x + layer.width / 2} y={layer.y + layer.height + 14 / measure.scale}
+                  textAnchor="middle" fontSize={11 / measure.scale} fill="#fff" stroke="#193b32" strokeWidth={3 / measure.scale}
+                  paintOrder="stroke">
+                  {(layer.width / (unit === 'cm' ? 10 : 25.4)).toFixed(1)} × {(layer.height / (unit === 'cm' ? 10 : 25.4)).toFixed(1)} {unit}
+                </text>
+              </g>)}
+            {zone.id === zoneId && design.layers[zone.id].filter(layer => layer.id === selectedId && !layer.locked).map(layer =>
               <TransformControls key={layer.id} layer={layer} size={handleSize}
                 onDown={(event, handle) => props.onResizeDown(event, zone.id, layer, handle)}/>)}
           </g>)}
